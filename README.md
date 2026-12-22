@@ -67,3 +67,25 @@ Di `config.json`:
 - `"news_mode"`: `"warn"` = sinyal tetap dikirim dengan peringatan ⚠️ kalau ada berita USD berdampak tinggi dalam 90 menit ke depan atau 30 menit terakhir; `"skip"` = sinyal di jam itu dilewati.
 - `"news_alert"`: `true` = kirim peringatan sekitar 30 menit sebelum berita besar.
 - `"news_currencies"`: mata uang berita yang dipantau (default `["USD"]`). Kalender dari ForexFactory, disimpan sementara 6 jam.
+
+## Jalan di GitHub Actions (PC boleh mati)
+
+Repo: https://github.com/bosskhei/xau-ai-bk — workflow `.github/workflows/bot.yml`.
+
+- Tiap jam (cron `2 * * * *`, sering telat 5–30 menit) satu job: kirim sinyal, lalu `tracker.py`
+  memantau TP/SL, peringatan berita, rekap harian, dan perintah Telegram sampai menit 58,
+  lalu commit catatan (`state.json`, `data/journal/`) balik ke repo.
+- Token dan chat id disimpan sebagai Secrets `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID`.
+- Task Scheduler di PC sudah dimatikan supaya sinyal tidak dobel. Jalankan `git pull`
+  sebelum mengubah apa pun di folder ini, karena bot commit tiap jam.
+
+## Perintah Telegram
+
+Dijawab oleh `tracker.py` (hanya dari chat yang ada di `TELEGRAM_CHAT_ID`), biasanya dalam ±10 detik,
+kadang beberapa menit di sekitar pergantian jam:
+
+- `/sinyal` — sinyal dari candle 1 jam terakhir sekarang juga; ikut dicatat dan dipantau TP/SL-nya.
+- `/rekap` — hasil hari ini dan sejak awal.
+- `/start` atau `/help` — daftar perintah.
+
+Di akhir pekan tracker hanya jalan sebentar tiap jam, jadi perintah bisa baru dijawab sampai 1 jam kemudian.

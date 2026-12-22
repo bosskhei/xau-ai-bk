@@ -494,6 +494,43 @@ def build_replica_message(df, cfg):
             f"⚠️ Bukan saran keuangan.")
 
 
+def fetch_with_spot(cfg):
+    """Latest H1 candles plus the live spot price (stored in cfg for the message)."""
+    raw = fetch(cfg)
+    spot, spot_t = live_spot()
+    if spot:  # use the live spot price; the futures-spot gap changes, so no fixed offset
+        cfg["_spot"], cfg["_spot_time"] = spot, spot_t
+        cfg["price_offset"] = spot - float(raw.Close.iloc[-1])
+    else:
+        print("Harga spot live gagal diambil, pakai GC=F + price_offset.")
+    return raw
+
+
+def journal_signal(cfg, res, **extra):
+    """Append the sent signal to the journal so tracker.py follows it and reports results."""
+    if not cfg.get("_signal"):
+        return
+    journal = HERE / "data" / "journal"
+    journal.mkdir(parents=True, exist_ok=True)
+    rec = dict(cfg["_signal"], id=pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"),
+               message_id=res.get("message_id") if isinstance(res, dict) else None, **extra)
+    with open(journal / "signals.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(rec) + "\n")
+
+
+def signal_on_demand(cfg, reply_to=None):
+    """/sinyal: send a signal from the latest candle right now and journal it.
+    cfg is changed (spot price, _signal), so pass a copy. Returns a short log line."""
+    raw = fetch_with_spot(cfg)
+    extra = {"reply_to_message_id": reply_to, "allow_sending_without_reply": "true"} if reply_to else {}
+    if pd.Timestamp.now(tz="UTC") - (raw.index[-1] + pd.Timedelta(hours=1)) > pd.Timedelta(minutes=90):
+        send(cfg, "⏸️ Pasar gold lagi tutup (atau data belum update), jadi belum ada sinyal baru.", **extra)
+        return "pasar tutup"
+    res = send(cfg, build_replica_message(raw, cfg), **extra)
+    journal_signal(cfg, res, manual=True)
+    return f"sinyal manual candle {raw.index[-1]}"
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -522,13 +559,7 @@ def main():
         print("Pesan tes terkirim.")
         return
 
-    raw = fetch(cfg)
-    spot, spot_t = live_spot()
-    if spot:  # use the live spot price; the futures-spot gap changes, so no fixed offset
-        cfg["_spot"], cfg["_spot_time"] = spot, spot_t
-        cfg["price_offset"] = spot - float(raw.Close.iloc[-1])
-    else:
-        print("Harga spot live gagal diambil, pakai GC=F + price_offset.")
+    raw = fetch_with_spot(cfg)
     if cfg.get("mode") == "smc_replica" and not args.backtest:
         d, msg = raw, build_replica_message(raw, cfg)
     else:
@@ -569,13 +600,7 @@ def main():
         return
     res = send(cfg, msg)
     state_path.write_text(json.dumps({"last_bar": key}))
-    if cfg.get("_signal"):  # journal it so tracker.py can follow the trade and report results
-        journal = HERE / "data" / "journal"
-        journal.mkdir(parents=True, exist_ok=True)
-        rec = dict(cfg["_signal"], id=pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"),
-                   message_id=res.get("message_id") if isinstance(res, dict) else None)
-        with open(journal / "signals.jsonl", "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec) + "\n")
+    journal_signal(cfg, res)
     print("Terkirim:", key)
 
 

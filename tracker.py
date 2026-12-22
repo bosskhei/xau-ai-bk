@@ -17,6 +17,10 @@ SL is $4, so 1R is about $4 per 0.01 lot. The recap also shows results after a $
 The price is only checked while this PC is on: moves while it sleeps are judged
 from the price when it wakes up.
 
+While it runs it also answers Telegram commands from the configured chat:
+  /sinyal  a signal from the latest candle right now (journaled and tracked)
+  /rekap   today's recap
+
   python tracker.py           normal run (scheduled)
   python tracker.py --rekap   send today's recap now
 """
@@ -29,7 +33,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from signal_bot import HERE, WIB, live_spot, load_config, news_events, send
+from signal_bot import HERE, WIB, live_spot, load_config, news_events, send, signal_on_demand, telegram
 
 JOURNAL = HERE / "data" / "journal"
 SIGNALS = JOURNAL / "signals.jsonl"
@@ -217,6 +221,60 @@ def news_alert(cfg, trades):
     print("Peringatan berita terkirim:", [e[2] for e in new])
 
 
+HELP = ("🤖 <b>XAU AI BK</b> — perintah:\n"
+        "/sinyal — minta sinyal sekarang (dari candle 1 jam terakhir)\n"
+        "/rekap — hasil hari ini dan sejak awal\n\n"
+        "Sinyal otomatis tetap dikirim tiap jam. Perintah dijawab dalam ±10 detik, "
+        "kadang sampai beberapa menit di sekitar pergantian jam.")
+COMMANDS = [{"command": "sinyal", "description": "Minta sinyal XAUUSD sekarang"},
+            {"command": "rekap", "description": "Hasil hari ini dan sejak awal"}]
+
+
+def handle_commands(cfg, trades):
+    """Answer /sinyal, /rekap and /help sent to the bot from the configured chat only."""
+    st = load_json(STATE, {})
+    try:
+        if st.get("commands_set") != 1:  # shows the commands in Telegram's menu button
+            telegram(cfg, "setMyCommands", commands=json.dumps(COMMANDS))
+            st = dict(load_json(STATE, {}), commands_set=1)
+            save_json(STATE, st)
+        updates = telegram(cfg, "getUpdates", offset=st.get("tg_offset", 0), timeout=0,
+                           allowed_updates=json.dumps(["message"]))
+    except SystemExit as exc:  # telegram() exits on errors; never stop the tracking loop for it
+        print("Cek perintah gagal:", exc)
+        return
+    if not updates:
+        return
+    # confirm them first, so a crash below never answers the same command twice
+    save_json(STATE, dict(load_json(STATE, {}), tg_offset=updates[-1]["update_id"] + 1))
+    for u in updates:
+        m = u.get("message") or {}
+        text = (m.get("text") or "").strip()
+        if str(m.get("chat", {}).get("id")) != str(cfg["telegram_chat_id"]) or not text.startswith("/"):
+            continue
+        cmd = text.split()[0].split("@")[0].lower()
+        reply = {"reply_to_message_id": m["message_id"], "allow_sending_without_reply": "true"}
+        try:
+            if cmd in ("/sinyal", "/signal"):
+                print("Perintah /sinyal:", signal_on_demand(dict(cfg), reply_to=m["message_id"]))
+                sync_new_signals(trades)
+                save_json(TRADES, trades)
+            elif cmd == "/rekap":
+                today = pd.Timestamp.now(tz=WIB).date()
+                send(cfg, rekap_text(trades, today) if trades else "Belum ada sinyal tercatat.", **reply)
+                print("Perintah /rekap dijawab.")
+            else:
+                send(cfg, HELP, **reply)
+        except SystemExit as exc:
+            print(f"Perintah {cmd} gagal:", exc)
+        except Exception as exc:  # e.g. Yahoo down: tell the user instead of staying silent
+            print(f"Perintah {cmd} error: {type(exc).__name__}: {exc}")
+            try:
+                send(cfg, "⚠️ Gagal ambil data harga, coba lagi sebentar.", **reply)
+            except SystemExit:
+                pass
+
+
 def loop(cfg, trades):
     notify_fill = cfg.get("notify_fill", False)
     rekap_hour = int(cfg.get("rekap_hour_wib", 23))
@@ -232,6 +290,8 @@ def loop(cfg, trades):
     while True:
         if cfg.get("news_alert", True):
             news_alert(cfg, trades)
+        if cfg.get("telegram_commands", True):
+            handle_commands(cfg, trades)
         sync_new_signals(trades)
         active = [t for t in trades.values() if t["state"] != "closed"]
         if active:
