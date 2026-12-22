@@ -1,0 +1,15 @@
+# secrets and local-only files
+config.json
+*.log
+*.tmp
+__pycache__/
+*.bat
+*.vbs
+
+# big research data stays on the PC; only what the bot needs is published
+data/*
+!data/replica_stats.json
+!data/news_cache.json
+!data/journal/
+data/journal/tracker.lock
+data/journal/test_state.json

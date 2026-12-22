@@ -1,0 +1,67 @@
+{
+  "rule": [
+    "Rule (decoded from the group's 1,400 \"XAU AI SMC REAL\" signals):",
+    "  each hour, from the last closed H1 candle:",
+    "    SELL if the candle fell more than $3.45 and price is lower than 4 hours ago, else BUY",
+    "  limit $2 better than market, valid 1 hour; SL $4; TP1 1.1R ($4.40); TP2 1.9R ($7.60)"
+  ],
+  "data_until": "2026-11-13",
+  "last_12m": {
+    "BUY": {
+      "signals": 4196,
+      "trades": 3522,
+      "fill_pct": 83.9,
+      "tp1_pct": 46.3,
+      "tp2_pct": 26.2,
+      "avg_r": -0.107,
+      "pf": 0.81
+    },
+    "SELL": {
+      "signals": 1452,
+      "trades": 1271,
+      "fill_pct": 87.5,
+      "tp1_pct": 45.9,
+      "tp2_pct": 26.5,
+      "avg_r": -0.112,
+      "pf": 0.81
+    },
+    "ALL": {
+      "signals": 5648,
+      "trades": 4793,
+      "fill_pct": 84.9,
+      "tp1_pct": 46.2,
+      "tp2_pct": 26.3,
+      "avg_r": -0.108,
+      "pf": 0.81
+    }
+  },
+  "all_since_2019": {
+    "BUY": {
+      "signals": 38332,
+      "trades": 17918,
+      "fill_pct": 46.7,
+      "tp1_pct": 47.5,
+      "tp2_pct": 27.2,
+      "avg_r": -0.062,
+      "pf": 0.89
+    },
+    "SELL": {
+      "signals": 4836,
+      "trades": 3462,
+      "fill_pct": 71.6,
+      "tp1_pct": 45.5,
+      "tp2_pct": 25.6,
+      "avg_r": -0.12,
+      "pf": 0.79
+    },
+    "ALL": {
+      "signals": 43168,
+      "trades": 21380,
+      "fill_pct": 49.5,
+      "tp1_pct": 47.2,
+      "tp2_pct": 26.9,
+      "avg_r": -0.071,
+      "pf": 0.87
+    }
+  }
+}

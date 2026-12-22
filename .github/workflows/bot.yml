@@ -1,0 +1,51 @@
+name: XAU AI BK bot
+
+# Every hour: send the signal, then watch the live price for TP/SL until minute 58,
+# then save the journal back to the repository so the next run continues from it.
+on:
+  schedule:
+    - cron: "2 * * * *"     # GitHub may start scheduled runs some minutes late
+  workflow_dispatch:         # "Run workflow" button for a manual test
+
+permissions:
+  contents: write            # needed to commit the journal
+
+concurrency:
+  group: xau-bot             # never two runs at once (they share the journal)
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Hourly signal
+        run: python signal_bot.py || echo "::warning::signal step failed"
+
+      - name: Track TP/SL, news alerts and daily recap until minute 58
+        env:
+          TRACK_UNTIL_MINUTE: "58"
+        run: python tracker.py
+
+      - name: Save journal
+        if: always()
+        run: |
+          git config user.name "xau-ai-bk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A state.json data/journal data/news_cache.json || true
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "bot: update journal" -q
+          for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done
+          exit 1

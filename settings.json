@@ -1,0 +1,16 @@
+{
+  "mode": "smc_replica",
+  "price_offset": -17.0,
+  "spread": 0.3,
+  "tp1_r": 1.5,
+  "tp2_r": 2.5,
+  "send_when_no_setup": true,
+  "account_balance": 1000,
+  "risk_percent": 1.0,
+  "contract_size": 100,
+  "news_mode": "warn",
+  "news_currencies": [
+    "USD"
+  ],
+  "news_alert": true
+}
